@@ -1,0 +1,20 @@
+# Raw dataset files (keep directory placeholder only)
+data/raw/*
+!data/raw/.gitkeep
+
+# Model weights and exported artifacts
+*.pt
+*.pth
+*.onnx
+
+# Python caches and environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Notebooks, test caches, and experiment tracking
+.ipynb_checkpoints/
+.pytest_cache/
+mlruns/

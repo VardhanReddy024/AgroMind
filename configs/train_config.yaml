@@ -1,0 +1,32 @@
+dataset:
+  name: plantvillage
+  num_classes: 38
+  img_size: 224
+  raw_dir: data/raw
+  splits_dir: data/splits
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  seed: 42
+
+dataloader:
+  batch_size: 32
+  num_workers: 2
+
+model:
+  primary_arch: efficientnet_b0
+  baseline_arch: resnet18
+  dropout: 0.3
+  pretrained: true
+
+training:
+  epochs_head: 5
+  epochs_finetune: 10
+  lr_head: 1.0e-3
+  lr_finetune: 1.0e-4
+  weight_decay: 1.0e-4
+  early_stopping_patience: 4
+
+serving:
+  confidence_threshold: 0.60
+  advisory_csv: data/provided/agrimind_crop_disease_data.csv
