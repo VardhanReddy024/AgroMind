@@ -88,9 +88,12 @@ AgroMind/
 │       └── .gitkeep
 ├── docs/
 │   ├── research_review.md
-│   └── week2_problem_and_data.md
+│   ├── week2_problem_and_data.md
+│   └── week3_baseline_report.md
 ├── notebooks/
 │   └── 01_eda_plantvillage.ipynb
+├── reports/
+│   └── baseline_metrics.json
 ├── src/
 │   ├── __init__.py
 │   ├── train.py
@@ -103,6 +106,7 @@ AgroMind/
 │   │   └── main.py
 │   ├── data/
 │   │   ├── __init__.py
+│   │   ├── eda_stats.py
 │   │   └── pipeline.py
 │   └── models/
 │       ├── __init__.py
@@ -124,8 +128,10 @@ py -3.11 -m venv .venv
 python -m pip install --upgrade pip
 pip install -r requirements.txt
 
-# 3. Verify module syntax and smoke tests
-python -m py_compile src/data/pipeline.py src/models/transfer_cnn.py src/advisory/rule_engine.py src/api/main.py src/train.py src/eval.py tests/test_pipeline.py
+# 3. Verify module syntax, dry-run training/eval, and smoke tests
+python -m py_compile src/data/eda_stats.py src/data/pipeline.py src/models/transfer_cnn.py src/advisory/rule_engine.py src/api/main.py src/train.py src/eval.py tests/test_pipeline.py
+python src/train.py --config configs/train_config.yaml --dry-run
+python src/eval.py --config configs/train_config.yaml --dry-run
 pytest -v
 
 # 4. Run local FastAPI skeleton server
@@ -139,7 +145,7 @@ uvicorn src.api.main:app --reload --port 8000
 | Milestone | Weeks | Scope | Status |
 | :--- | :--- | :--- | :--- |
 | **M1: Research & Skeleton** | Week 1 | Literature review ([research_review.md](docs/research_review.md)), architecture, config, data/model/advisory/API/test skeletons | **Approved** |
-| **M2: Problem Definition & Data Understanding** | Week 2 | Multi-class framing, acceptance criteria plan, class-balance & risk analysis ([week2_problem_and_data.md](docs/week2_problem_and_data.md)), config docs, FastAPI edge-case tests | **Completed** |
-| **M3: EDA & Baseline Model** | Weeks 3–4 | PlantVillage EDA + leakage audit (`01_eda_plantvillage.ipynb`), ResNet-18 baseline training & validation | Pending |
-| **M4: Primary Model & Evaluation** | Weeks 5–8 | EfficientNet-B0 two-phase transfer learning, Macro-F1 early stopping, >= 88% Top-1 gate, confusion matrix, CPU latency benchmark | Pending |
+| **M2: Problem Definition & Data Understanding** | Week 2 | Multi-class framing, acceptance criteria plan, class-balance & risk analysis ([week2_problem_and_data.md](docs/week2_problem_and_data.md)), config docs, FastAPI edge-case tests | **Approved (70/100)** |
+| **M3: Data Pipeline & Baseline Model** | Week 3 | EDA ingestion script (`eda_stats.py`), stratified split manifests, two-phase `train.py`/`eval.py` with `--dry-run`, baseline report ([week3_baseline_report.md](docs/week3_baseline_report.md)), synthetic ingestion tests | **Completed** |
+| **M4: Primary Model & Evaluation** | Weeks 4–8 | Colab/GPU ResNet-18 vs. EfficientNet-B0 training, >= 88% Top-1 gate, 38-class confusion matrix, CPU latency benchmark | Pending |
 | **M5: API Integration & Handoff** | Weeks 9–12 | Full CSV advisory rules, wire trained checkpoint into FastAPI `/predict`, end-to-end integration tests, local deployment docs | Pending |

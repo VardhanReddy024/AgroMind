@@ -1,6 +1,7 @@
-"""Smoke tests for AgroMind data transforms, CNN builders, advisory engine, and FastAPI edge cases."""
+"""Smoke tests for AgroMind data ingestion/EDA, transforms, CNNs, advisory engine, and FastAPI."""
 
 import io
+import json
 from pathlib import Path
 import sys
 
@@ -14,6 +15,8 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.advisory.rule_engine import TreatmentRuleEngine
 from src.api.main import app
+from src.data.eda_stats import analyze_dataset, save_eda_summary
+from src.eval import compute_classification_metrics
 
 EXPECTED_PREDICTION_KEYS: set[str] = {
     "crop",
@@ -23,6 +26,76 @@ EXPECTED_PREDICTION_KEYS: set[str] = {
     "treatment_advisory",
     "needs_expert_review",
 }
+
+
+def _create_synthetic_plantvillage(root: Path, classes: list[str], images_per_class: int) -> None:
+    """Create a tiny ImageFolder directory tree of valid RGB PNG leaves."""
+    for class_idx, class_name in enumerate(classes):
+        class_dir = root / class_name
+        class_dir.mkdir(parents=True, exist_ok=True)
+        for img_idx in range(images_per_class):
+            img = Image.new("RGB", (32 + class_idx * 4, 32), color=(40, 120 + img_idx * 10, 40))
+            img.save(class_dir / f"leaf_{img_idx}.png", format="PNG")
+
+
+def test_eda_stats_scans_synthetic_dataset(tmp_path: Path) -> None:
+    """Verify eda_stats scans 3 classes x 4 RGB PNGs, counts 12 images, and writes JSON."""
+    dataset_root = tmp_path / "plantvillage_synthetic"
+    classes = [
+        "Apple___Apple_scab",
+        "Potato___Late_blight",
+        "Tomato___healthy",
+    ]
+    _create_synthetic_plantvillage(dataset_root, classes=classes, images_per_class=4)
+
+    summary = analyze_dataset(dataset_root)
+    assert summary["num_classes"] == 3
+    assert summary["total_images"] == 12
+    assert summary["corrupted_count"] == 0
+    assert summary["imbalance_ratio"] == pytest.approx(1.0, abs=1e-4)
+    assert summary["class_counts"] == {name: 4 for name in classes}
+    assert summary["dimensions"]["width"]["min"] == 32
+    assert summary["dimensions"]["height"]["min"] == 32
+
+    out_json = tmp_path / "reports" / "eda_summary.json"
+    save_eda_summary(summary, out_json)
+    assert out_json.exists()
+    loaded = json.loads(out_json.read_text(encoding="utf-8"))
+    assert loaded["total_images"] == 12
+    assert loaded["num_classes"] == 3
+
+
+def test_eda_stats_flags_corrupted_image(tmp_path: Path) -> None:
+    """Verify eda_stats detects and counts corrupted image files without crashing."""
+    dataset_root = tmp_path / "plantvillage_corrupt"
+    classes = [
+        "Apple___Apple_scab",
+        "Potato___Late_blight",
+        "Tomato___healthy",
+    ]
+    _create_synthetic_plantvillage(dataset_root, classes=classes, images_per_class=4)
+
+    corrupt_file = dataset_root / "Tomato___healthy" / "corrupt_leaf.png"
+    corrupt_file.write_bytes(b"\x89PNG\r\n\x1a\nnot-a-valid-png-stream")
+
+    summary = analyze_dataset(dataset_root)
+    assert summary["num_classes"] == 3
+    assert summary["total_images"] == 12
+    assert summary["corrupted_count"] == 1
+    assert summary["corrupted_files"] == ["Tomato___healthy/corrupt_leaf.png"]
+
+
+def test_eval_compute_classification_metrics() -> None:
+    """Verify classification metric aggregation and confusion matrix shape."""
+    y_true = [0, 0, 1, 1, 2, 2]
+    y_pred = [0, 1, 1, 1, 2, 2]
+    metrics = compute_classification_metrics(
+        y_true, y_pred, class_names=["ClassA", "ClassB", "ClassC"]
+    )
+    assert metrics["top1_accuracy"] == pytest.approx(5 / 6, abs=1e-4)
+    assert 0.0 < metrics["macro_f1"] < 1.0
+    assert len(metrics["confusion_matrix"]) == 3
+    assert len(metrics["confusion_matrix"][0]) == 3
 
 
 def test_get_transforms_returns_valid_compose() -> None:

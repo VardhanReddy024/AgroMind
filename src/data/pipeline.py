@@ -1,5 +1,6 @@
-"""Data pipeline for PlantVillage image transforms and stratified DataLoaders."""
+"""Data pipeline for PlantVillage image transforms, split manifests, and DataLoaders."""
 
+import csv
 from pathlib import Path
 from typing import Optional
 
@@ -59,6 +60,36 @@ def _validate_split_ratios(split_ratios: tuple[float, float, float]) -> tuple[fl
     return train_ratio, val_ratio, test_ratio
 
 
+def _save_split_manifests(
+    samples: list[tuple[str, int]],
+    classes: list[str],
+    split_indices: dict[str, list[int]],
+    splits_dir: str,
+) -> None:
+    """Persist stratified train/val/test CSV manifests for zero-leakage auditing."""
+    out_dir = Path(splits_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    for split_name, indices in split_indices.items():
+        csv_path = out_dir / f"{split_name}.csv"
+        with csv_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(
+                handle,
+                fieldnames=["filepath", "label", "class_name"],
+                lineterminator="\n",
+            )
+            writer.writeheader()
+            for idx in indices:
+                filepath, label = samples[idx]
+                writer.writerow(
+                    {
+                        "filepath": Path(filepath).as_posix(),
+                        "label": label,
+                        "class_name": classes[label],
+                    }
+                )
+
+
 def build_dataloaders(
     data_dir: str,
     batch_size: int = 32,
@@ -66,6 +97,8 @@ def build_dataloaders(
     num_workers: int = 2,
     seed: int = 42,
     split_ratios: tuple[float, float, float] = (0.70, 0.15, 0.15),
+    splits_dir: str = "data/splits",
+    save_splits: bool = False,
 ) -> tuple[DataLoader, DataLoader, DataLoader, list[str]]:
     """Build stratified train, validation, and test DataLoaders from an ImageFolder root.
 
@@ -79,6 +112,8 @@ def build_dataloaders(
         num_workers: Number of DataLoader worker processes.
         seed: Random seed for reproducible stratified splitting.
         split_ratios: Tuple of ``(train_ratio, val_ratio, test_ratio)`` summing to 1.0.
+        splits_dir: Directory where ``train.csv``, ``val.csv``, and ``test.csv`` are saved.
+        save_splits: When ``True``, writes stratified split manifests to ``splits_dir``.
 
     Returns:
         ``(train_loader, val_loader, test_loader, classes)`` where ``classes`` is the
@@ -117,6 +152,14 @@ def build_dataloaders(
         stratify=temp_targets,
         random_state=seed,
     )
+
+    if save_splits:
+        _save_split_manifests(
+            samples=train_dataset.samples,
+            classes=list(train_dataset.classes),
+            split_indices={"train": train_idx, "val": val_idx, "test": test_idx},
+            splits_dir=splits_dir,
+        )
 
     train_subset: Subset = Subset(train_dataset, train_idx)
     val_subset: Subset = Subset(eval_dataset, val_idx)
