@@ -18,3 +18,7 @@ venv/
 .ipynb_checkpoints/
 .pytest_cache/
 mlruns/
+
+# Portal deliverable export packages
+week2_deliverables.zip
+week2_problem_and_data.pdf
