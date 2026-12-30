@@ -1,32 +1,35 @@
+# AgroMind Training, Data, Model & Serving Configuration
+# Every parameter is documented in README.md (Configuration Reference).
+
 dataset:
-  name: plantvillage
-  num_classes: 38
-  img_size: 224
-  raw_dir: data/raw
-  splits_dir: data/splits
-  train_ratio: 0.70
-  val_ratio: 0.15
-  test_ratio: 0.15
-  seed: 42
+  name: plantvillage            # Dataset identifier used in logging and experiment tracking
+  num_classes: 38               # Total target classes in PlantVillage (14 crops, 26 diseases + 12 healthy)
+  img_size: 224                 # Square input resolution (H=W=224) expected by EfficientNet-B0 / ResNet-18
+  raw_dir: data/raw             # Root directory containing class-named ImageFolder subdirectories (gitignored)
+  splits_dir: data/splits       # Directory for persisted split manifests or index artifacts
+  train_ratio: 0.70             # Stratified training fraction (70%)
+  val_ratio: 0.15               # Stratified validation fraction (15%)
+  test_ratio: 0.15              # Stratified held-out test fraction (15%)
+  seed: 42                      # Fixed PRNG seed for deterministic stratified splitting and training
 
 dataloader:
-  batch_size: 32
-  num_workers: 2
+  batch_size: 32                # Mini-batch size across train, validation, and test DataLoaders
+  num_workers: 2                # Worker subprocesses for PyTorch DataLoader prefetching
 
 model:
-  primary_arch: efficientnet_b0
-  baseline_arch: resnet18
-  dropout: 0.3
-  pretrained: true
+  primary_arch: efficientnet_b0 # Primary transfer-learning backbone (compound-scaled, ~5.3M params)
+  baseline_arch: resnet18       # Baseline comparison backbone (~11.7M params)
+  dropout: 0.3                  # Dropout probability before the final Linear(in_features, num_classes) head
+  pretrained: true              # Load ImageNet-1K pretrained backbone weights from torchvision
 
 training:
-  epochs_head: 5
-  epochs_finetune: 10
-  lr_head: 1.0e-3
-  lr_finetune: 1.0e-4
-  weight_decay: 1.0e-4
-  early_stopping_patience: 4
+  epochs_head: 5                # Phase 1 warmup epochs (backbone frozen, classifier head trainable)
+  epochs_finetune: 10           # Phase 2 full fine-tuning epochs (all layers trainable)
+  lr_head: 1.0e-3               # Phase 1 AdamW learning rate for classifier head warmup
+  lr_finetune: 1.0e-4           # Phase 2 AdamW learning rate for end-to-end fine-tuning
+  weight_decay: 1.0e-4          # L2 weight decay regularization coefficient for AdamW
+  early_stopping_patience: 4    # Epochs without validation improvement before halting Phase 2
 
 serving:
-  confidence_threshold: 0.60
-  advisory_csv: data/provided/agrimind_crop_disease_data.csv
+  confidence_threshold: 0.60    # Minimum top-1 probability; predictions below set needs_expert_review=True
+  advisory_csv: data/provided/agrimind_crop_disease_data.csv  # Optional CSV table overriding fallback rules

@@ -1,4 +1,4 @@
-"""Smoke tests for AgroMind Week 1 data transforms, CNN builders, advisory engine, and API."""
+"""Smoke tests for AgroMind data transforms, CNN builders, advisory engine, and FastAPI edge cases."""
 
 import io
 from pathlib import Path
@@ -14,6 +14,15 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.advisory.rule_engine import TreatmentRuleEngine
 from src.api.main import app
+
+EXPECTED_PREDICTION_KEYS: set[str] = {
+    "crop",
+    "disease",
+    "confidence",
+    "severity_risk",
+    "treatment_advisory",
+    "needs_expert_review",
+}
 
 
 def test_get_transforms_returns_valid_compose() -> None:
@@ -62,15 +71,7 @@ def test_treatment_rule_engine_high_confidence() -> None:
     engine = TreatmentRuleEngine()
     result = engine.get_advisory("Tomato___Late_blight", 0.92)
 
-    expected_keys = {
-        "crop",
-        "disease",
-        "confidence",
-        "severity_risk",
-        "treatment_advisory",
-        "needs_expert_review",
-    }
-    assert set(result.keys()) == expected_keys
+    assert set(result.keys()) == EXPECTED_PREDICTION_KEYS
     assert result["crop"] == "Tomato"
     assert result["disease"] == "Late blight"
     assert result["confidence"] == pytest.approx(0.92, abs=1e-4)
@@ -89,8 +90,8 @@ def test_treatment_rule_engine_low_confidence_flags_review() -> None:
     assert "Low prediction confidence" in result["treatment_advisory"]
 
 
-def test_api_health_and_predict_endpoints() -> None:
-    """Smoke test FastAPI /health and /predict routes using an in-memory image."""
+def test_api_health_endpoint() -> None:
+    """Verify FastAPI /health returns HTTP 200 and expected readiness payload."""
     client = TestClient(app)
 
     health_resp = client.get("/health")
@@ -101,21 +102,61 @@ def test_api_health_and_predict_endpoints() -> None:
         "mode": "week1_skeleton",
     }
 
+
+def test_api_predict_valid_rgb_png_returns_200_with_all_keys() -> None:
+    """Verify valid small RGB PNG upload returns HTTP 200 and all PredictionResponse keys."""
+    client = TestClient(app)
     buffer = io.BytesIO()
     Image.new("RGB", (64, 64), color=(34, 139, 34)).save(buffer, format="PNG")
     buffer.seek(0)
 
-    predict_resp = client.post(
+    response = client.post(
         "/predict",
         files={"file": ("leaf.png", buffer, "image/png")},
     )
-    assert predict_resp.status_code == 200
-    payload = predict_resp.json()
-    assert payload["crop"] == "Tomato"
+    assert response.status_code == 200
+    payload = response.json()
+    assert set(payload.keys()) == EXPECTED_PREDICTION_KEYS
+    assert isinstance(payload["crop"], str) and payload["crop"] == "Tomato"
+    assert isinstance(payload["disease"], str) and len(payload["disease"]) > 0
+    assert isinstance(payload["confidence"], float) and 0.0 <= payload["confidence"] <= 1.0
+    assert isinstance(payload["severity_risk"], str) and len(payload["severity_risk"]) > 0
+    assert isinstance(payload["treatment_advisory"], str) and len(payload["treatment_advisory"]) > 0
+    assert isinstance(payload["needs_expert_review"], bool)
     assert payload["needs_expert_review"] is False
 
-    bad_resp = client.post(
+
+def test_api_predict_invalid_content_type_returns_400_or_415() -> None:
+    """Verify non-image upload (e.g. text/plain) is rejected with HTTP 400 or 415."""
+    client = TestClient(app)
+
+    response = client.post(
         "/predict",
         files={"file": ("notes.txt", io.BytesIO(b"not an image"), "text/plain")},
     )
-    assert bad_resp.status_code == 400
+    assert response.status_code in (400, 415)
+    assert "Unsupported media type" in response.json()["detail"]
+
+
+def test_api_predict_empty_image_bytes_returns_400() -> None:
+    """Verify empty upload with image content type returns HTTP 400."""
+    client = TestClient(app)
+
+    response = client.post(
+        "/predict",
+        files={"file": ("empty.png", io.BytesIO(b""), "image/png")},
+    )
+    assert response.status_code == 400
+    assert "empty" in response.json()["detail"].lower()
+
+
+def test_api_predict_corrupted_image_bytes_returns_400() -> None:
+    """Verify corrupted image payload with image content type returns HTTP 400."""
+    client = TestClient(app)
+
+    response = client.post(
+        "/predict",
+        files={"file": ("corrupt.png", io.BytesIO(b"\x89PNG\r\n\x1a\ncorrupted-payload"), "image/png")},
+    )
+    assert response.status_code == 400
+    assert "Invalid image file" in response.json()["detail"]

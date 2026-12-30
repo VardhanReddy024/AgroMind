@@ -37,6 +37,38 @@ flowchart LR
 
 ---
 
+## Configuration Reference (`configs/train_config.yaml`)
+
+All pipeline, training, and serving defaults are centralized in [train_config.yaml](configs/train_config.yaml):
+
+| Section | Key | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `dataset` | `name` | `plantvillage` | Dataset identifier used in logging and experiment tracking |
+| `dataset` | `num_classes` | `38` | Number of target crop-disease/healthy classes |
+| `dataset` | `img_size` | `224` | Square height/width (`224x224`) for CNN preprocessing |
+| `dataset` | `raw_dir` | `data/raw` | Local directory containing class-subdivided raw leaf images |
+| `dataset` | `splits_dir` | `data/splits` | Output directory for saved split indices/manifests |
+| `dataset` | `train_ratio` | `0.70` | Stratified training split fraction |
+| `dataset` | `val_ratio` | `0.15` | Stratified validation split fraction |
+| `dataset` | `test_ratio` | `0.15` | Stratified test split fraction |
+| `dataset` | `seed` | `42` | Random seed ensuring deterministic splits and DataLoader shuffling |
+| `dataloader` | `batch_size` | `32` | Mini-batch size for train/val/test DataLoaders |
+| `dataloader` | `num_workers` | `2` | Worker processes for PyTorch image loading |
+| `model` | `primary_arch` | `efficientnet_b0` | Primary CNN backbone architecture |
+| `model` | `baseline_arch` | `resnet18` | Baseline CNN backbone architecture for controlled comparison |
+| `model` | `dropout` | `0.3` | Dropout probability in the custom classification head |
+| `model` | `pretrained` | `true` | Whether to initialize backbones with ImageNet-1K pretrained weights |
+| `training` | `epochs_head` | `5` | Phase 1 epochs with frozen backbone (classifier head warmup) |
+| `training` | `epochs_finetune` | `10` | Phase 2 epochs with unfrozen backbone (full fine-tuning) |
+| `training` | `lr_head` | `1.0e-3` | Phase 1 AdamW learning rate |
+| `training` | `lr_finetune` | `1.0e-4` | Phase 2 AdamW learning rate |
+| `training` | `weight_decay` | `1.0e-4` | AdamW L2 weight decay coefficient |
+| `training` | `early_stopping_patience` | `4` | Epochs without validation metric improvement before stopping |
+| `serving` | `confidence_threshold` | `0.60` | Minimum confidence before `needs_expert_review` is set to `true` |
+| `serving` | `advisory_csv` | `data/provided/agrimind_crop_disease_data.csv` | Path to curated CSV treatment rules (falls back to built-in rules if missing) |
+
+---
+
 ## Repository Structure
 
 ```text
@@ -55,7 +87,8 @@ AgroMind/
 │   └── splits/
 │       └── .gitkeep
 ├── docs/
-│   └── research_review.md
+│   ├── research_review.md
+│   └── week2_problem_and_data.md
 ├── notebooks/
 │   └── 01_eda_plantvillage.ipynb
 ├── src/
@@ -105,8 +138,8 @@ uvicorn src.api.main:app --reload --port 8000
 
 | Milestone | Weeks | Scope | Status |
 | :--- | :--- | :--- | :--- |
-| **M1: Research & Skeleton** | Week 1 | Literature review (`docs/research_review.md`), architecture, config, data/model/advisory/API/test skeletons | **Completed** |
-| **M2: EDA & Baseline** | Weeks 2–3 | PlantVillage EDA + leakage audit, ResNet-18 baseline training & validation | Pending |
-| **M3: Primary Model & Tuning** | Weeks 4–6 | EfficientNet-B0 two-phase transfer learning, Macro-F1 early stopping, >= 88% Top-1 check | Pending |
-| **M4: Evaluation & Advisory** | Weeks 7–9 | 38-class confusion matrix, Grad-CAM audit, CPU latency benchmark, full CSV advisory rules | Pending |
-| **M5: API Integration & Handoff** | Weeks 10–12 | Wire trained checkpoint into FastAPI `/predict`, end-to-end integration tests, local deployment docs | Pending |
+| **M1: Research & Skeleton** | Week 1 | Literature review ([research_review.md](docs/research_review.md)), architecture, config, data/model/advisory/API/test skeletons | **Approved** |
+| **M2: Problem Definition & Data Understanding** | Week 2 | Multi-class framing, acceptance criteria plan, class-balance & risk analysis ([week2_problem_and_data.md](docs/week2_problem_and_data.md)), config docs, FastAPI edge-case tests | **Completed** |
+| **M3: EDA & Baseline Model** | Weeks 3–4 | PlantVillage EDA + leakage audit (`01_eda_plantvillage.ipynb`), ResNet-18 baseline training & validation | Pending |
+| **M4: Primary Model & Evaluation** | Weeks 5–8 | EfficientNet-B0 two-phase transfer learning, Macro-F1 early stopping, >= 88% Top-1 gate, confusion matrix, CPU latency benchmark | Pending |
+| **M5: API Integration & Handoff** | Weeks 9–12 | Full CSV advisory rules, wire trained checkpoint into FastAPI `/predict`, end-to-end integration tests, local deployment docs | Pending |
