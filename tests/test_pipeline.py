@@ -17,6 +17,7 @@ from src.advisory.rule_engine import TreatmentRuleEngine
 from src.api.main import app
 from src.data.eda_stats import analyze_dataset, save_eda_summary
 from src.eval import compute_classification_metrics
+from src.validate_acceptance import extract_top_misclassifications, validate_acceptance
 
 EXPECTED_PREDICTION_KEYS: set[str] = {
     "crop",
@@ -233,3 +234,85 @@ def test_api_predict_corrupted_image_bytes_returns_400() -> None:
     )
     assert response.status_code == 400
     assert "Invalid image file" in response.json()["detail"]
+
+
+def test_treatment_rule_engine_recognizes_p106_treatment_advisory_csv(tmp_path: Path) -> None:
+    """Verify TreatmentRuleEngine falls back to p106_treatment_advisory.csv in sibling folder."""
+    p106_csv = tmp_path / "p106_treatment_advisory.csv"
+    p106_csv.write_text(
+        "class_name,severity_risk,treatment_advisory\n"
+        "Grape___Black_rot,High,Prune mummified berries and apply copper oxychloride.\n",
+        encoding="utf-8",
+    )
+
+    missing_primary = tmp_path / "agrimind_crop_disease_data.csv"
+    engine = TreatmentRuleEngine(csv_path=str(missing_primary))
+    result = engine.get_advisory("Grape___Black_rot", 0.94)
+
+    assert any(path.endswith("p106_treatment_advisory.csv") for path in engine.loaded_csv_paths)
+    assert result["crop"] == "Grape"
+    assert result["disease"] == "Black rot"
+    assert "copper oxychloride" in result["treatment_advisory"]
+
+
+def test_validate_acceptance_passes_when_metrics_meet_target() -> None:
+    """Verify validate_acceptance passes when Top-1 >= 0.88, Macro-F1 >= 0.85, and CPU < 250ms."""
+    passing_metrics = {
+        "mode": "full_evaluation",
+        "is_synthetic_dry_run": False,
+        "arch": "efficientnet_b0",
+        "top1_accuracy": 0.935,
+        "macro_f1": 0.912,
+        "cpu_latency_ms": {"mean_ms": 41.2, "p50_ms": 39.8, "p95_ms": 48.0},
+        "per_class": {"ClassA": {}, "ClassB": {}},
+        "confusion_matrix": [[45, 2], [3, 50]],
+    }
+    report = validate_acceptance(passing_metrics, check_api=True, top_k_errors=5)
+
+    assert report["overall_passed"] is True
+    assert all(check["passed"] is True for check in report["checks"])
+    assert len(report["top_misclassified_pairs"]) == 2
+    assert report["top_misclassified_pairs"][0] == {
+        "true_class": "ClassB",
+        "predicted_class": "ClassA",
+        "count": 3,
+    }
+
+
+def test_validate_acceptance_flags_failure_below_threshold() -> None:
+    """Verify validate_acceptance fails when Top-1 accuracy is below 0.88."""
+    failing_metrics = {
+        "mode": "full_evaluation",
+        "is_synthetic_dry_run": False,
+        "arch": "resnet18",
+        "top1_accuracy": 0.815,
+        "macro_f1": 0.79,
+        "cpu_latency_ms": {"mean_ms": 55.0},
+        "per_class": {"ClassA": {}, "ClassB": {}},
+        "confusion_matrix": [[40, 10], [8, 42]],
+    }
+    report = validate_acceptance(failing_metrics, check_api=True)
+
+    assert report["overall_passed"] is False
+    checks_by_name = {item["criterion"]: item for item in report["checks"]}
+    assert checks_by_name["Top-1 Accuracy"]["passed"] is False
+    assert checks_by_name["Macro-F1"]["passed"] is False
+    assert checks_by_name["CPU Inference Latency (mean)"]["passed"] is True
+
+
+def test_extract_top_misclassifications_ranks_errors() -> None:
+    """Verify confusion-matrix error extraction ignores diagonal and sorts descending."""
+    cm = [
+        [50, 1, 7],
+        [4, 40, 0],
+        [2, 9, 30],
+    ]
+    pairs = extract_top_misclassifications(
+        cm,
+        class_names=["Apple_scab", "Late_blight", "Healthy"],
+        top_k=2,
+    )
+    assert pairs == [
+        {"true_class": "Healthy", "predicted_class": "Late_blight", "count": 9},
+        {"true_class": "Apple_scab", "predicted_class": "Healthy", "count": 7},
+    ]

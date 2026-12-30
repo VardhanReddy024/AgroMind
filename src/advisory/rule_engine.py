@@ -6,6 +6,11 @@ from typing import Any, Optional
 import pandas as pd
 from pydantic import BaseModel, Field
 
+DEFAULT_ADVISORY_FILENAMES: tuple[str, ...] = (
+    "agrimind_crop_disease_data.csv",
+    "p106_treatment_advisory.csv",
+)
+
 
 class AdvisoryResult(BaseModel):
     """Structured crop disease prediction and treatment advisory response."""
@@ -90,19 +95,48 @@ FALLBACK_ADVISORY_RULES: dict[str, dict[str, str]] = {
 class TreatmentRuleEngine:
     """Lookup engine translating model class predictions into agronomic advisories."""
 
-    def __init__(self, csv_path: Optional[str] = "data/provided/agrimind_crop_disease_data.csv") -> None:
-        """Initialize rule engine from an optional CSV table with built-in fallbacks.
+    def __init__(
+        self, csv_path: Optional[str] = "data/provided/agrimind_crop_disease_data.csv"
+    ) -> None:
+        """Initialize rule engine from curated CSV tables with built-in fallbacks.
+
+        Recognizes both ``agrimind_crop_disease_data.csv`` and ``p106_treatment_advisory.csv``
+        under ``data/provided/`` (or the parent directory of ``csv_path``) when present.
 
         Args:
-            csv_path: Path to curated AgroMind CSV advisory dataset. Missing files
-                gracefully fall back to ``FALLBACK_ADVISORY_RULES``.
+            csv_path: Primary CSV advisory path. Missing files gracefully fall back to
+                sibling known CSV filenames and ``FALLBACK_ADVISORY_RULES``.
         """
         self.csv_path: Optional[Path] = Path(csv_path) if csv_path else None
+        self.loaded_csv_paths: list[str] = []
         self._rules: dict[str, dict[str, str]] = {
             self._normalize_key(k): dict(v) for k, v in FALLBACK_ADVISORY_RULES.items()
         }
-        if self.csv_path is not None and self.csv_path.exists():
-            self._load_csv_rules(self.csv_path)
+
+        if self.csv_path is not None:
+            for candidate in self._resolve_csv_candidates(self.csv_path):
+                if candidate.exists():
+                    self._load_csv_rules(candidate)
+                    self.loaded_csv_paths.append(candidate.as_posix())
+
+    @staticmethod
+    def _resolve_csv_candidates(primary_path: Path) -> list[Path]:
+        """Collect known CSV paths so primary overrides sibling default files if both exist."""
+        candidates: list[Path] = []
+        seen: set[Path] = set()
+
+        def _add(path: Path) -> None:
+            resolved = path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                candidates.append(path)
+
+        # Load sibling default files first, then primary_path last so explicit csv_path wins.
+        for filename in DEFAULT_ADVISORY_FILENAMES:
+            _add(primary_path.parent / filename)
+            _add(Path("data/provided") / filename)
+        _add(primary_path)
+        return candidates
 
     @staticmethod
     def _normalize_key(class_name: str) -> str:
@@ -133,14 +167,33 @@ class TreatmentRuleEngine:
 
         class_col = self._pick_column(
             cols,
-            ("class_name", "plantvillage_class", "label", "disease_class", "crop_disease", "class"),
+            (
+                "class_name",
+                "plantvillage_class",
+                "label",
+                "disease_class",
+                "disease_label",
+                "crop_disease",
+                "class",
+            ),
         )
         crop_col = self._pick_column(cols, ("crop", "crop_name", "plant"))
         disease_col = self._pick_column(cols, ("disease", "disease_name", "condition"))
-        severity_col = self._pick_column(cols, ("severity_risk", "severity", "risk_level", "risk"))
+        severity_col = self._pick_column(
+            cols, ("severity_risk", "severity", "severity_level", "risk_level", "risk_tier", "risk")
+        )
         advisory_col = self._pick_column(
             cols,
-            ("treatment_advisory", "advisory", "treatment", "recommendation", "management", "action"),
+            (
+                "treatment_advisory",
+                "advisory",
+                "advisory_text",
+                "treatment",
+                "recommendation",
+                "pesticide_recommendation",
+                "management",
+                "action",
+            ),
         )
 
         for _, row in df.iterrows():

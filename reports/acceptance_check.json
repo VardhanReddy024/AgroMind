@@ -1,0 +1,88 @@
+{
+  "metrics_mode": "dry_run_no_torch",
+  "is_synthetic_dry_run": true,
+  "arch": "efficientnet_b0",
+  "overall_passed": false,
+  "checks": [
+    {
+      "criterion": "Top-1 Accuracy",
+      "threshold": ">= 0.88",
+      "actual": "0.7500",
+      "actual_value": 0.75,
+      "passed": false
+    },
+    {
+      "criterion": "Macro-F1",
+      "threshold": ">= 0.85",
+      "actual": "0.7079",
+      "actual_value": 0.7079,
+      "passed": false
+    },
+    {
+      "criterion": "CPU Inference Latency (mean)",
+      "threshold": "< 250 ms/img",
+      "actual": "Not measured",
+      "actual_value": null,
+      "passed": false
+    },
+    {
+      "criterion": "FastAPI /predict Contract",
+      "threshold": "HTTP 200 + 6 keys",
+      "actual": "HTTP 200 (6/6 keys)",
+      "actual_value": true,
+      "passed": true
+    }
+  ],
+  "top_misclassified_pairs": [
+    {
+      "true_class": "Class_02",
+      "predicted_class": "Class_20",
+      "count": 1
+    },
+    {
+      "true_class": "Class_03",
+      "predicted_class": "Class_37",
+      "count": 1
+    },
+    {
+      "true_class": "Class_07",
+      "predicted_class": "Class_03",
+      "count": 1
+    },
+    {
+      "true_class": "Class_07",
+      "predicted_class": "Class_21",
+      "count": 1
+    },
+    {
+      "true_class": "Class_11",
+      "predicted_class": "Class_13",
+      "count": 1
+    },
+    {
+      "true_class": "Class_12",
+      "predicted_class": "Class_17",
+      "count": 1
+    },
+    {
+      "true_class": "Class_12",
+      "predicted_class": "Class_28",
+      "count": 1
+    },
+    {
+      "true_class": "Class_15",
+      "predicted_class": "Class_25",
+      "count": 1
+    },
+    {
+      "true_class": "Class_16",
+      "predicted_class": "Class_18",
+      "count": 1
+    },
+    {
+      "true_class": "Class_16",
+      "predicted_class": "Class_26",
+      "count": 1
+    }
+  ]
+}
